@@ -806,6 +806,58 @@ func (r *DERepository) IncrementDailyCount(ctx context.Context, phone, todayZamb
 	return newCount, nil
 }
 
+// IncrementDailyOrderCount adds one delivered order for today (Zambia date),
+// resetting the counter to 1 when the stored date is not today.
+// Does not touch the trip counters. Returns the new daily order count.
+func (r *DERepository) IncrementDailyOrderCount(ctx context.Context, phone, todayZambia string) (int, error) {
+	op := logging.Start(ctx, r.logger, "IncrementDailyOrderCount", logrus.Fields{"phone": phone})
+	defer op.End()
+
+	de, err := r.GetByPhone(ctx, phone)
+	if err != nil || de == nil {
+		return 0, op.Fail(fmt.Errorf("failed to fetch DE for daily order count: %w", err))
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	var newCount int
+	var expr string
+	var values map[string]types.AttributeValue
+
+	if de.DailyOrderCountDate != todayZambia {
+		newCount = 1
+		expr = "SET daily_order_count = :one, daily_order_count_date = :today, updated_at = :now"
+		values = map[string]types.AttributeValue{
+			":one":   &types.AttributeValueMemberN{Value: "1"},
+			":today": &types.AttributeValueMemberS{Value: todayZambia},
+			":now":   &types.AttributeValueMemberS{Value: now},
+		}
+	} else {
+		newCount = de.DailyOrderCount + 1
+		expr = "SET daily_order_count = if_not_exists(daily_order_count, :zero) + :one, updated_at = :now"
+		values = map[string]types.AttributeValue{
+			":one":  &types.AttributeValueMemberN{Value: "1"},
+			":zero": &types.AttributeValueMemberN{Value: "0"},
+			":now":  &types.AttributeValueMemberS{Value: now},
+		}
+	}
+
+	_, err = r.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(r.tableName),
+		Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: "DE!" + phone},
+			"SK": &types.AttributeValueMemberS{Value: "METADATA"},
+		},
+		UpdateExpression:          aws.String(expr),
+		ExpressionAttributeValues: values,
+	})
+	if err != nil {
+		return 0, op.Fail(fmt.Errorf("failed to increment daily order count: %w", err))
+	}
+
+	op.With("daily_order_count", newCount)
+	return newCount, nil
+}
+
 // StampLastAppVersion records the driver app semver from X-App-Version.
 // An empty version is a no-op so a missing header never clears a stored value.
 func (r *DERepository) StampLastAppVersion(ctx context.Context, phone, version string) error {

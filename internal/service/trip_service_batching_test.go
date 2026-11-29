@@ -94,6 +94,62 @@ func TestUpdateTaskStatus_LastDrop_CompletesAndPays(t *testing.T) {
 	}
 }
 
+func TestUpdateTaskStatus_DropCompletionCountsDeliveredOrder(t *testing.T) {
+	repo := &stubTripRepo{trip: batchedTripTwoOpenDrops()}
+	deRepo := &stubDERepo{de: &models.DeliveryExecutive{DEID: "de-1", PhoneNumber: "+260971000001", CurrentTripID: "T-BAT"}}
+	svc := newTripServiceForTest(repo, deRepo, &stubNotifier{})
+	svc.javaClient = &stubJavaOrder{status: "OUT_FOR_DELIVERY"}
+
+	if _, err := svc.UpdateTaskStatus(context.Background(), "T-BAT", "dA", "+260971000001", models.TaskStatusCompleted, "1111", "", nil, nil); err != nil {
+		t.Fatalf("intermediate drop: %v", err)
+	}
+	if deRepo.orderIncrements != 1 {
+		t.Fatalf("intermediate drop: order increments = %d, want 1", deRepo.orderIncrements)
+	}
+
+	if _, err := svc.UpdateTaskStatus(context.Background(), "T-BAT", "dB", "+260971000001", models.TaskStatusCompleted, "2222", "", nil, nil); err != nil {
+		t.Fatalf("last drop: %v", err)
+	}
+	if deRepo.orderIncrements != 2 {
+		t.Fatalf("last drop: order increments = %d, want 2", deRepo.orderIncrements)
+	}
+}
+
+func TestUpdateTaskStatus_PickupDoesNotCountAsOrder(t *testing.T) {
+	repo := &stubTripRepo{trip: &models.Trip{
+		TripID: "T-BAT", OrderID: "ORD-A", OrderIDs: []string{"ORD-A"}, DEID: "de-1",
+		Status: models.TripStatusAccepted,
+		Tasks: []models.Task{
+			{TaskID: "pA", Type: models.TaskTypePickup, Status: models.TaskStatusCreated, OrderID: "ORD-A"},
+			{TaskID: "dA", Type: models.TaskTypeDrop, Status: models.TaskStatusCreated, OrderID: "ORD-A", OTP: "1111"},
+		},
+	}}
+	deRepo := &stubDERepo{de: &models.DeliveryExecutive{DEID: "de-1", PhoneNumber: "+260971000001", CurrentTripID: "T-BAT"}}
+	svc := newTripServiceForTest(repo, deRepo, &stubNotifier{})
+	svc.javaClient = &stubJavaOrder{status: "READY_FOR_DELIVERY"}
+
+	if _, err := svc.UpdateTaskStatus(context.Background(), "T-BAT", "pA", "+260971000001", models.TaskStatusCompleted, "", "", nil, nil); err != nil {
+		t.Fatalf("pickup: %v", err)
+	}
+	if deRepo.orderIncrements != 0 {
+		t.Fatalf("pickup must not count as a delivered order, increments = %d", deRepo.orderIncrements)
+	}
+}
+
+func TestUpdateTaskStatus_FailedDropPersistDoesNotCountOrder(t *testing.T) {
+	repo := &stubTripRepo{trip: batchedTripTwoOpenDrops(), keepBusyErr: errors.New("dynamo down")}
+	deRepo := &stubDERepo{de: &models.DeliveryExecutive{DEID: "de-1", PhoneNumber: "+260971000001", CurrentTripID: "T-BAT"}}
+	svc := newTripServiceForTest(repo, deRepo, &stubNotifier{})
+	svc.javaClient = &stubJavaOrder{status: "OUT_FOR_DELIVERY"}
+
+	if _, err := svc.UpdateTaskStatus(context.Background(), "T-BAT", "dA", "+260971000001", models.TaskStatusCompleted, "1111", "", nil, nil); err == nil {
+		t.Fatal("expected persist error")
+	}
+	if deRepo.orderIncrements != 0 {
+		t.Fatalf("failed persist counted an order: increments = %d", deRepo.orderIncrements)
+	}
+}
+
 func TestUpdateTaskStatus_PickupStaysAcceptedWhenOthersOpen(t *testing.T) {
 	repo := &stubTripRepo{trip: &models.Trip{
 		TripID: "T-BAT", OrderID: "ORD-A", OrderIDs: []string{"ORD-A", "ORD-B"}, DEID: "de-1",

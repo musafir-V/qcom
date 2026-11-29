@@ -18,11 +18,12 @@ type DEHandlers struct {
 	qrService        *service.QRService
 	payoutConfigRepo *repository.PayoutConfigRepository
 	cashConfigRepo   *repository.CashConfigRepository
+	cashLedgerRepo   *repository.CashDepositLedgerRepository
 	logger           *logrus.Logger
 }
 
-func NewDEHandlers(deService *service.DEService, qrService *service.QRService, payoutConfigRepo *repository.PayoutConfigRepository, cashConfigRepo *repository.CashConfigRepository, logger *logrus.Logger) *DEHandlers {
-	return &DEHandlers{deService: deService, qrService: qrService, payoutConfigRepo: payoutConfigRepo, cashConfigRepo: cashConfigRepo, logger: logger}
+func NewDEHandlers(deService *service.DEService, qrService *service.QRService, payoutConfigRepo *repository.PayoutConfigRepository, cashConfigRepo *repository.CashConfigRepository, cashLedgerRepo *repository.CashDepositLedgerRepository, logger *logrus.Logger) *DEHandlers {
+	return &DEHandlers{deService: deService, qrService: qrService, payoutConfigRepo: payoutConfigRepo, cashConfigRepo: cashConfigRepo, cashLedgerRepo: cashLedgerRepo, logger: logger}
 }
 
 // POST /api/v1/de/register
@@ -120,8 +121,11 @@ func (h *DEHandlers) GetMe(w http.ResponseWriter, r *http.Request) {
 		"current_order_id":      de.CurrentOrderID,
 		"created_at":            de.CreatedAt,
 		"trips_today":           tripsToday,
+		"orders_today":          de.OrdersToday(timezone.DateString()),
 		"total_trips_completed": de.TotalTripsCompleted,
 		"today_earnings_zmw":    todayEarnings,
+		"in_hand_cash_zmw":      de.InHandCashZMW,
+		"deposited_today_zmw":   h.depositedToday(r, de.PhoneNumber),
 	}
 
 	payoutCfg, err := h.payoutConfigRepo.Get(r.Context())
@@ -142,6 +146,20 @@ func (h *DEHandlers) GetMe(w http.ResponseWriter, r *http.Request) {
 	resp["cash_blocked"] = de.CashExceeds(cashCfg.EffectiveLimitZMW())
 
 	h.respondWithJSON(w, http.StatusOK, resp)
+}
+
+// depositedToday sums hub COD deposits recorded today (Zambia). A ledger
+// failure leaves the home response usable and reports 0.
+func (h *DEHandlers) depositedToday(r *http.Request, phone string) float64 {
+	if h.cashLedgerRepo == nil || phone == "" {
+		return 0
+	}
+	entries, err := h.cashLedgerRepo.ListByDE(r.Context(), phone)
+	if err != nil {
+		h.logger.WithError(err).Warn("failed to list cash deposits for deposited_today; defaulting to 0")
+		return 0
+	}
+	return models.SumDepositedOnDate(entries, timezone.DateString())
 }
 
 // POST /api/v1/de/duty/start

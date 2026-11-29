@@ -23,6 +23,22 @@ func TestTripsToday(t *testing.T) {
 	}
 }
 
+func TestOrdersToday(t *testing.T) {
+	de := &DeliveryExecutive{DailyOrderCount: 3, DailyOrderCountDate: "2026-06-09"}
+
+	if got := de.OrdersToday("2026-06-09"); got != 3 {
+		t.Fatalf("same day: expected 3, got %d", got)
+	}
+	if got := de.OrdersToday("2026-06-10"); got != 0 {
+		t.Fatalf("stale day: expected 0, got %d", got)
+	}
+
+	empty := &DeliveryExecutive{}
+	if got := empty.OrdersToday("2026-06-09"); got != 0 {
+		t.Fatalf("never delivered: expected 0, got %d", got)
+	}
+}
+
 func TestCashExceeds(t *testing.T) {
 	cases := []struct {
 		name   string

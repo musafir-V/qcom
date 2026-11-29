@@ -665,6 +665,7 @@ type stubTripRepo struct {
 	adminAssignErr          error
 	capturedDropReason      *models.AdminDropReason
 	keepBusyCalled          bool
+	keepBusyErr             error
 	currentOrderID          string
 }
 
@@ -799,7 +800,7 @@ func (s *stubTripRepo) CompleteDropKeepBusy(_ context.Context, _, _, _ string, t
 		s.trip.Tasks = make([]models.Task, len(tasks))
 		copy(s.trip.Tasks, tasks)
 	}
-	return nil
+	return s.keepBusyErr
 }
 
 func (s *stubTripRepo) SetCurrentOrderID(_ context.Context, _, orderID string) error {
@@ -809,11 +810,12 @@ func (s *stubTripRepo) SetCurrentOrderID(_ context.Context, _, orderID string) e
 
 // stubDERepo satisfies deRepoI for unit tests.
 type stubDERepo struct {
-	de          *models.DeliveryExecutive
-	byPhone     map[string]*models.DeliveryExecutive
-	listed      []*models.DeliveryExecutive
-	statusCalls []string
-	attachCalls int
+	de              *models.DeliveryExecutive
+	byPhone         map[string]*models.DeliveryExecutive
+	listed          []*models.DeliveryExecutive
+	statusCalls     []string
+	attachCalls     int
+	orderIncrements int
 }
 
 func (s *stubDERepo) GetByPhone(_ context.Context, phone string) (*models.DeliveryExecutive, error) {
@@ -846,6 +848,19 @@ func (s *stubDERepo) AttachToTrip(_ context.Context, phone, orderID, tripID, _ s
 
 func (s *stubDERepo) ListByAssignedStore(_ context.Context, _, _, _ string, _ int32, _ bool) ([]*models.DeliveryExecutive, string, error) {
 	return s.listed, "", nil
+}
+
+func (s *stubDERepo) IncrementDailyOrderCount(_ context.Context, phone, today string) (int, error) {
+	s.orderIncrements++
+	if de, err := s.GetByPhone(context.Background(), phone); err == nil && de != nil {
+		if de.DailyOrderCountDate != today {
+			de.DailyOrderCount = 1
+			de.DailyOrderCountDate = today
+		} else {
+			de.DailyOrderCount++
+		}
+	}
+	return s.orderIncrements, nil
 }
 
 func (s *stubDERepo) StampLastAppVersion(_ context.Context, phone, version string) error {

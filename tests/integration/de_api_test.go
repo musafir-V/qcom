@@ -732,6 +732,30 @@ func TestGetMe_HomeStatsFields(t *testing.T) {
 		t.Fatalf("fresh DE: expected trips_today=0, got %v", tt)
 	}
 
+	ot, ok := result["orders_today"].(float64)
+	if !ok {
+		t.Fatalf("missing/!number orders_today: %v", result["orders_today"])
+	}
+	if ot != 0 {
+		t.Fatalf("fresh DE: expected orders_today=0, got %v", ot)
+	}
+
+	cash, ok := result["in_hand_cash_zmw"].(float64)
+	if !ok {
+		t.Fatalf("missing/!number in_hand_cash_zmw: %v", result["in_hand_cash_zmw"])
+	}
+	if cash != 0 {
+		t.Fatalf("fresh DE: expected in_hand_cash_zmw=0, got %v", cash)
+	}
+
+	dep, ok := result["deposited_today_zmw"].(float64)
+	if !ok {
+		t.Fatalf("missing/!number deposited_today_zmw: %v", result["deposited_today_zmw"])
+	}
+	if dep != 0 {
+		t.Fatalf("fresh DE: expected deposited_today_zmw=0, got %v", dep)
+	}
+
 	te, ok := result["today_earnings_zmw"].(float64)
 	if !ok {
 		t.Fatalf("missing/!number today_earnings_zmw: %v", result["today_earnings_zmw"])

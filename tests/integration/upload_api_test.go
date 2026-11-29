@@ -317,6 +317,7 @@ func setupServer() (*httptest.Server, error) {
 	disbursementRepo := repository.NewDisbursementRepository(dynamo, cfg.DynamoDB.TableName, logger)
 	tripRepo := repository.NewTripRepository(dynamo, cfg.DynamoDB.TableName, logger)
 	cashConfigRepo := repository.NewCashConfigRepository(dynamo, cfg.DynamoDB.TableName, logger)
+	cashLedgerRepo := repository.NewCashDepositLedgerRepository(dynamo, cfg.DynamoDB.TableName, logger)
 
 	// Services
 	jwtService, err := service.NewJWTService(&cfg.JWT, logger)
@@ -353,7 +354,7 @@ func setupServer() (*httptest.Server, error) {
 	uploadHandlers := handlers.NewUploadHandlers(uploadService, logger)
 	addressHandlers := handlers.NewAddressHandlers(addressService, logger)
 	serviceabilityHandlers := handlers.NewServiceabilityHandlers(serviceabilityService, logger)
-	deHandlers := handlers.NewDEHandlers(deService, qrService, payoutConfigRepo, cashConfigRepo, logger)
+	deHandlers := handlers.NewDEHandlers(deService, qrService, payoutConfigRepo, cashConfigRepo, cashLedgerRepo, logger)
 	referralHandlers := handlers.NewReferralHandlers(referralService, logger)
 	configHandlers := handlers.NewConfigHandlers(payoutConfigRepo, logger)
 	earningsHandlers := handlers.NewEarningsHandlers(earningsLedgerRepo, disbursementRepo, deRepo, logger)

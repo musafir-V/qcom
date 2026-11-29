@@ -98,6 +98,7 @@ type deRepoI interface {
 	AttachToTrip(ctx context.Context, phone, orderID, tripID, storeID string) error
 	ListByAssignedStore(ctx context.Context, indexKey, namePrefix, cursor string, limit int32, includeArchived bool) ([]*models.DeliveryExecutive, string, error)
 	StampLastAppVersion(ctx context.Context, phone, version string) error
+	IncrementDailyOrderCount(ctx context.Context, phone, today string) (int, error)
 }
 
 // javaOrderAPI is the subset of JavaOrderClient used by TripService so tests
@@ -1378,6 +1379,7 @@ func (s *TripService) applyTaskCompletion(ctx context.Context, trip *models.Trip
 			if err := s.tripRepo.CompleteDropKeepBusy(ctx, trip.TripID, de.PhoneNumber, firstIncompleteOrderID(trip), trip.Tasks, cod); err != nil {
 				return err
 			}
+			s.recordDeliveredOrder(ctx, de)
 			if !skipJava {
 				s.syncJavaIfNeeded(orderID, "DELIVERED", actor)
 			}
@@ -1387,6 +1389,7 @@ func (s *TripService) applyTaskCompletion(ctx context.Context, trip *models.Trip
 		if err := s.tripRepo.CompleteTripAndFreeDE(ctx, trip.TripID, de.PhoneNumber, trip.StoreID, trip.Tasks, cod); err != nil {
 			return err
 		}
+		s.recordDeliveredOrder(ctx, de)
 		s.appendStatusEvent(ctx, &models.DEStatusEvent{
 			Phone:     de.PhoneNumber,
 			FromState: models.DEStatusBusy,
@@ -1412,6 +1415,18 @@ func (s *TripService) applyTaskCompletion(ctx context.Context, trip *models.Trip
 
 	s.onTaskCompleted(ctx, trip, task, de, actor, skipJava)
 	return nil
+}
+
+// recordDeliveredOrder counts one completed drop toward orders_today.
+// A failed counter write is logged and does not fail the delivery: the drop
+// is already persisted, and a retry is rejected as an invalid transition.
+func (s *TripService) recordDeliveredOrder(ctx context.Context, de *models.DeliveryExecutive) {
+	if s.deRepo == nil || de == nil || de.PhoneNumber == "" {
+		return
+	}
+	if _, err := s.deRepo.IncrementDailyOrderCount(ctx, de.PhoneNumber, timezone.DateString()); err != nil {
+		s.logger.WithError(err).WithField("phone", de.PhoneNumber).Error("failed to increment daily order count")
+	}
 }
 
 // onTaskCompleted updates trip status and asynchronously syncs Java when needed.

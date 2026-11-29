@@ -104,10 +104,15 @@ type DeliveryExecutive struct {
 	// LastScoredDate is the Zambia date of the latest scored day ("2006-01-02").
 	LastScoredDate string `json:"last_scored_date,omitempty" dynamodbav:"last_scored_date,omitempty"`
 	// LastScoredMinutes is that day's signed minutes. Zero is a real on-time score.
-	LastScoredMinutes   int     `json:"last_scored_minutes" dynamodbav:"last_scored_minutes"`
-	TotalTripsCompleted int     `json:"total_trips_completed" dynamodbav:"total_trips_completed"`
-	DailyTripCount      int     `json:"daily_trip_count" dynamodbav:"daily_trip_count"`
-	DailyCountDate      string  `json:"daily_count_date,omitempty" dynamodbav:"daily_count_date,omitempty"`
+	LastScoredMinutes   int    `json:"last_scored_minutes" dynamodbav:"last_scored_minutes"`
+	TotalTripsCompleted int    `json:"total_trips_completed" dynamodbav:"total_trips_completed"`
+	DailyTripCount      int    `json:"daily_trip_count" dynamodbav:"daily_trip_count"`
+	DailyCountDate      string `json:"daily_count_date,omitempty" dynamodbav:"daily_count_date,omitempty"`
+	// DailyOrderCount is completed drops today. DailyOrderCountDate is the Zambia
+	// date that count belongs to. A separate date from DailyCountDate so a drop
+	// and a trip completion cannot reset each other's counter.
+	DailyOrderCount     int     `json:"daily_order_count" dynamodbav:"daily_order_count"`
+	DailyOrderCountDate string  `json:"daily_order_count_date,omitempty" dynamodbav:"daily_order_count_date,omitempty"`
 	InHandCashZMW       float64 `json:"in_hand_cash_zmw" dynamodbav:"in_hand_cash_zmw"`
 	LastDisbursedAt     string  `json:"last_disbursed_at,omitempty" dynamodbav:"last_disbursed_at,omitempty"`
 	ReferralCode        string  `json:"referral_code,omitempty" dynamodbav:"referral_code,omitempty"`
@@ -135,6 +140,16 @@ func (de *DeliveryExecutive) TripsToday(today string) int {
 		return 0
 	}
 	return de.DailyTripCount
+}
+
+// OrdersToday returns completed drops for `today` (Zambia date, "2006-01-02").
+// DailyOrderCount only resets when a drop completes on a new day, so a stale
+// DailyOrderCountDate means no orders have been delivered today.
+func (de *DeliveryExecutive) OrdersToday(today string) int {
+	if de == nil || de.DailyOrderCountDate != today {
+		return 0
+	}
+	return de.DailyOrderCount
 }
 
 // CashExceeds reports whether the DE's in-hand COD cash is strictly above the

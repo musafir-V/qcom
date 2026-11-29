@@ -229,8 +229,8 @@ func TestStartDuty_AllowedAtExactLimit(t *testing.T) {
 	assertDEStatus(t, phone, "eligible")
 }
 
-// TestDEMe_ExposesCashFields verifies /de/me reports cash_blocked + cash_limit_zmw
-// and never the raw in-hand amount.
+// TestDEMe_ExposesCashFields verifies /de/me reports cash_blocked, cash_limit_zmw,
+// and the driver's current in-hand balance.
 func TestDEMe_ExposesCashFields(t *testing.T) {
 	phone := uniquePhone("77")
 	registerDE(t, phone)
@@ -249,8 +249,12 @@ func TestDEMe_ExposesCashFields(t *testing.T) {
 	if lim := me["cash_limit_zmw"].(float64); lim != 500 {
 		t.Fatalf("expected cash_limit_zmw=500, got %v", lim)
 	}
-	if _, leaked := me["in_hand_cash_zmw"]; leaked {
-		t.Fatal("/de/me must NOT expose in_hand_cash_zmw to the driver")
+	bal, ok := me["in_hand_cash_zmw"].(float64)
+	if !ok {
+		t.Fatalf("missing/!number in_hand_cash_zmw: %v", me["in_hand_cash_zmw"])
+	}
+	if bal != 600 {
+		t.Fatalf("expected in_hand_cash_zmw=600, got %v", bal)
 	}
 }
 

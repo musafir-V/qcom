@@ -1,5 +1,12 @@
 package models
 
+import (
+	"time"
+
+	"github.com/qcom/qcom/internal/money"
+	"github.com/qcom/qcom/internal/timezone"
+)
+
 // CashDepositLedger is one cash-deposit event for a DE, recorded when a driver
 // deposits collected COD cash back at a hub. Stored in its own partition
 // (PK=CASHDEP!{phone}) so it never appears in earnings queries (which key on
@@ -15,3 +22,24 @@ type CashDepositLedger struct {
 
 func (e *CashDepositLedger) GetPK() string { return "CASHDEP!" + e.DEID }
 func (e *CashDepositLedger) GetSK() string { return e.DepositID }
+
+// SumDepositedOnDate totals applied COD deposits whose created_at falls on
+// today in Zambia ("2006-01-02"). Unparseable timestamps are skipped. The
+// applied amount is what left the driver's hand, not the requested amount.
+func SumDepositedOnDate(entries []*CashDepositLedger, today string) float64 {
+	var sum float64
+	for _, e := range entries {
+		if e == nil || e.CreatedAt == "" {
+			continue
+		}
+		created, err := time.Parse(time.RFC3339, e.CreatedAt)
+		if err != nil {
+			continue
+		}
+		if created.In(timezone.ZambiaLocation()).Format("2006-01-02") != today {
+			continue
+		}
+		sum += e.AppliedAmountZMW
+	}
+	return money.Round2ZMW(sum)
+}
