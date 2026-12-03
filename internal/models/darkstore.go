@@ -23,10 +23,13 @@ type Darkstore struct {
 	// serviceability Polygon (kilometres wide) — that stays for customers only.
 	PresenceRadiusMeters float64 `json:"presence_radius_meters,omitempty" dynamodbav:"presence_radius_meters,omitempty"`
 	IsActive             bool    `json:"is_active" dynamodbav:"is_active"`
-	OpensAt     string         `json:"opens_at" dynamodbav:"opens_at"`
-	ClosesAt    string         `json:"closes_at" dynamodbav:"closes_at"`
-	CreatedAt   string         `json:"created_at" dynamodbav:"created_at"`
-	UpdatedAt   string         `json:"updated_at" dynamodbav:"updated_at"`
+	// IsRaining is an ops-toggled display flag. A missing attribute unmarshals
+	// as false. It does not affect serviceability, ETA, or fees.
+	IsRaining bool   `json:"is_raining" dynamodbav:"is_raining"`
+	OpensAt   string `json:"opens_at" dynamodbav:"opens_at"`
+	ClosesAt  string `json:"closes_at" dynamodbav:"closes_at"`
+	CreatedAt string `json:"created_at" dynamodbav:"created_at"`
+	UpdatedAt string `json:"updated_at" dynamodbav:"updated_at"`
 }
 
 func (d *Darkstore) GetPK() string {

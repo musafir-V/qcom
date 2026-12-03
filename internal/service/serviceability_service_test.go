@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"testing"
 
@@ -58,6 +59,37 @@ func TestIsBypassUser_BlankEntriesDropped(t *testing.T) {
 	}
 	if !svc.isBypassUser("user-abc") {
 		t.Fatal("expected user-abc to match")
+	}
+}
+
+func TestServiceabilityResult_IsRainingAlwaysEncoded(t *testing.T) {
+	body, err := json.Marshal(ServiceabilityResult{
+		Serviceable: false,
+		Reason:      ReasonOutsideDeliveryZone,
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var payload map[string]interface{}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	raining, ok := payload["is_raining"].(bool)
+	if !ok || raining {
+		t.Fatalf("is_raining = %v, want false", payload["is_raining"])
+	}
+
+	on, err := json.Marshal(ServiceabilityResult{Serviceable: true, IsRaining: true})
+	if err != nil {
+		t.Fatalf("marshal raining: %v", err)
+	}
+	payload = map[string]interface{}{}
+	if err := json.Unmarshal(on, &payload); err != nil {
+		t.Fatalf("unmarshal raining: %v", err)
+	}
+	raining, ok = payload["is_raining"].(bool)
+	if !ok || !raining {
+		t.Fatalf("is_raining = %v, want true", payload["is_raining"])
 	}
 }
 

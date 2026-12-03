@@ -57,10 +57,21 @@ type ServiceabilityResult struct {
 	NextOpensAt     string           `json:"next_opens_at,omitempty"`
 	ResolvedAddress *ResolvedAddress `json:"resolved_address,omitempty"`
 	ETAMinutes      *int             `json:"eta_minutes,omitempty"`
+	// IsRaining is always present. It is a display flag and does not change
+	// serviceable, ETA, or fees. True only when the matched store has rain on.
+	IsRaining bool `json:"is_raining"`
+}
+
+// darkstoreSource is the darkstore lookup serviceability needs.
+// *repository.DarkstoreRepository satisfies it. The field stays nil when no
+// repository is configured so bypass coordinate lookup can no-op.
+type darkstoreSource interface {
+	ListAll(ctx context.Context) ([]models.Darkstore, error)
+	GetByID(ctx context.Context, darkstoreID string) (*models.Darkstore, error)
 }
 
 type ServiceabilityService struct {
-	darkstoreRepo  *repository.DarkstoreRepository
+	darkstoreRepo  darkstoreSource
 	addressService *AddressService
 	geocoder       Geocoder
 	etaService     ETAProvider
@@ -87,8 +98,7 @@ func NewServiceabilityService(
 			bypass[id] = struct{}{}
 		}
 	}
-	return &ServiceabilityService{
-		darkstoreRepo:  darkstoreRepo,
+	svc := &ServiceabilityService{
 		addressService: addressService,
 		geocoder:       geocoder,
 		etaService:     etaService,
@@ -96,6 +106,12 @@ func NewServiceabilityService(
 		isTest:         isTest,
 		bypassUserIDs:  bypass,
 	}
+	// A nil *DarkstoreRepository must stay a nil interface. Assigning the typed
+	// nil would make later nil checks pass and then panic on the call.
+	if darkstoreRepo != nil {
+		svc.darkstoreRepo = darkstoreRepo
+	}
+	return svc
 }
 
 // isBypassUser reports whether userID is in the serviceability bypass allowlist.
@@ -183,6 +199,7 @@ func (s *ServiceabilityService) CheckServiceability(ctx context.Context, userID 
 		return attachStore(&ServiceabilityResult{
 			Serviceable: false,
 			Reason:      ReasonStoreInactive,
+			IsRaining:   matched.IsRaining,
 		}, matched), nil
 	}
 
@@ -198,6 +215,7 @@ func (s *ServiceabilityService) CheckServiceability(ctx context.Context, userID 
 			return attachStore(&ServiceabilityResult{
 				Serviceable: false,
 				Reason:      ReasonStoreInactive,
+				IsRaining:   matched.IsRaining,
 			}, matched), nil
 		}
 		return s.storeClosedResult(op, matched), nil
@@ -209,6 +227,7 @@ func (s *ServiceabilityService) CheckServiceability(ctx context.Context, userID 
 		Serviceable:    true,
 		IsOperational:  &isOp,
 		OperatingHours: hours,
+		IsRaining:      matched.IsRaining,
 	}, matched)
 
 	if s.isTest {
@@ -284,6 +303,7 @@ func (s *ServiceabilityService) storeClosedResult(op *logging.Op, ds *models.Dar
 		return attachStore(&ServiceabilityResult{
 			Serviceable: false,
 			Reason:      ReasonStoreInactive,
+			IsRaining:   ds.IsRaining,
 		}, ds)
 	}
 
@@ -297,6 +317,7 @@ func (s *ServiceabilityService) storeClosedResult(op *logging.Op, ds *models.Dar
 		IsOperational:  &isOp,
 		OperatingHours: operatingHoursFromDarkstore(ds),
 		NextOpensAt:    nextOpensAt,
+		IsRaining:      ds.IsRaining,
 	}, ds)
 }
 

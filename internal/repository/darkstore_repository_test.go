@@ -103,6 +103,38 @@ func TestBuildDarkstoreUpdateExpression_PolygonThreePoints(t *testing.T) {
 	}
 }
 
+func TestBuildDarkstoreUpdateExpression_IsRaining(t *testing.T) {
+	for _, raining := range []bool{true, false} {
+		raining := raining
+		t.Run(map[bool]string{true: "on", false: "off"}[raining], func(t *testing.T) {
+			expr, values, _, err := buildDarkstoreUpdateExpression(UpdateDarkstoreInput{IsRaining: &raining}, "2026-01-01T00:00:00Z")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !strings.Contains(expr, "is_raining = :is_raining") {
+				t.Fatalf("expected is_raining clause, got %q", expr)
+			}
+			av, ok := values[":is_raining"].(*types.AttributeValueMemberBOOL)
+			if !ok || av.Value != raining {
+				t.Fatalf("is_raining value = %v, want %v", values[":is_raining"], raining)
+			}
+		})
+	}
+}
+
+func TestBuildDarkstoreUpdateExpression_IsRainingNilNotIncluded(t *testing.T) {
+	expr, values, _, err := buildDarkstoreUpdateExpression(UpdateDarkstoreInput{}, "2026-01-01T00:00:00Z")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if strings.Contains(expr, "is_raining") {
+		t.Fatalf("nil is_raining must leave the attribute unchanged, got %q", expr)
+	}
+	if _, ok := values[":is_raining"]; ok {
+		t.Fatal("expected no :is_raining value")
+	}
+}
+
 func TestBuildDarkstoreUpdateExpression_MultipleFields(t *testing.T) {
 	name := "X"
 	lat := 12.5

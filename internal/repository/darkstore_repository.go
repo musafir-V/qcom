@@ -347,6 +347,7 @@ type UpdateDarkstoreInput struct {
 	OpensAt              *string
 	ClosesAt             *string
 	PresenceRadiusMeters *float64
+	IsRaining            *bool
 }
 
 // buildDarkstoreUpdateExpression is factored out as a pure function (no
@@ -394,6 +395,10 @@ func buildDarkstoreUpdateExpression(in UpdateDarkstoreInput, now string) (expr s
 	if in.PresenceRadiusMeters != nil {
 		setClauses = append(setClauses, "presence_radius_meters = :presence_radius_meters")
 		values[":presence_radius_meters"] = &types.AttributeValueMemberN{Value: strconv.FormatFloat(*in.PresenceRadiusMeters, 'f', -1, 64)}
+	}
+	if in.IsRaining != nil {
+		setClauses = append(setClauses, "is_raining = :is_raining")
+		values[":is_raining"] = &types.AttributeValueMemberBOOL{Value: *in.IsRaining}
 	}
 
 	return "SET " + strings.Join(setClauses, ", "), values, names, nil

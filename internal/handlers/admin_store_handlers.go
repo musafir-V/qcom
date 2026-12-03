@@ -61,6 +61,7 @@ type updateDarkstoreRequest struct {
 	OpensAt              *string  `json:"opens_at"`
 	ClosesAt             *string  `json:"closes_at"`
 	PresenceRadiusMeters *float64 `json:"presence_radius_meters"`
+	IsRaining            *bool    `json:"is_raining"`
 }
 
 // darkstoreDTO is the shared JSON response shape for all darkstore
@@ -75,6 +76,7 @@ func darkstoreDTO(ds *models.Darkstore) map[string]interface{} {
 		"polygon":                ds.Polygon,
 		"presence_radius_meters": ds.EffectivePresenceRadiusMeters(),
 		"is_active":              ds.IsActive,
+		"is_raining":             ds.IsRaining,
 		"opens_at":               ds.OpensAt,
 		"closes_at":              ds.ClosesAt,
 		"created_at":             ds.CreatedAt,
@@ -234,7 +236,7 @@ func (h *AdminStoreHandlers) UpdateDarkstore(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if req.Name == nil && req.Latitude == nil && req.Longitude == nil && req.Polygon == nil &&
-		req.OpensAt == nil && req.ClosesAt == nil && req.PresenceRadiusMeters == nil {
+		req.OpensAt == nil && req.ClosesAt == nil && req.PresenceRadiusMeters == nil && req.IsRaining == nil {
 		h.respondWithError(w, http.StatusBadRequest, "EMPTY_UPDATE", "At least one field must be provided")
 		return
 	}
@@ -304,6 +306,9 @@ func (h *AdminStoreHandlers) UpdateDarkstore(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		in.PresenceRadiusMeters = req.PresenceRadiusMeters
+	}
+	if req.IsRaining != nil {
+		in.IsRaining = req.IsRaining
 	}
 
 	updated, err := h.darkstoreRepo.Update(r.Context(), id, in)

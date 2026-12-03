@@ -361,12 +361,16 @@ func TestServiceability_Unserviceable(t *testing.T) {
 	if _, present := data["longitude"]; present {
 		t.Fatal("outside_delivery_zone response must not include store longitude")
 	}
+	if data["is_raining"].(bool) != false {
+		t.Fatalf("outside_delivery_zone is_raining = %v, want false", data["is_raining"])
+	}
 }
 
 func TestServiceability_StoreInactive(t *testing.T) {
 	seedTestDarkstoresWithOverrides(t, func(ds *models.Darkstore) {
 		if ds.DarkstoreID == "DS-TEST-1" {
 			ds.IsActive = false
+			ds.IsRaining = true
 		}
 	})
 	auth := authenticateUser(t, "+13000000015")
@@ -389,6 +393,9 @@ func TestServiceability_StoreInactive(t *testing.T) {
 	if _, present := data["operating_hours"]; present {
 		t.Fatal("store_inactive response must not include operating_hours")
 	}
+	if data["is_raining"].(bool) != true {
+		t.Fatalf("inactive raining store is_raining = %v, want true", data["is_raining"])
+	}
 }
 
 func TestServiceability_StoreClosed(t *testing.T) {
@@ -397,6 +404,7 @@ func TestServiceability_StoreClosed(t *testing.T) {
 		if ds.DarkstoreID == "DS-TEST-1" {
 			ds.OpensAt = opensAt
 			ds.ClosesAt = closesAt
+			ds.IsRaining = true
 		}
 	})
 	auth := authenticateUser(t, "+13000000016")
@@ -435,6 +443,9 @@ func TestServiceability_StoreClosed(t *testing.T) {
 	if _, present := data["eta_minutes"]; present {
 		t.Fatal("store_closed response must not include eta_minutes")
 	}
+	if data["is_raining"].(bool) != true {
+		t.Fatalf("closed raining store is_raining = %v, want true", data["is_raining"])
+	}
 }
 
 // ── serviceable — geocoded address ────────────────────────────────────────
@@ -457,6 +468,9 @@ func TestServiceability_ServiceableGeocoded(t *testing.T) {
 	assertMatchedStore(t, data, "DS-TEST-1", 12.975, 77.640)
 	if data["is_operational"].(bool) != true {
 		t.Fatalf("expected is_operational=true, got %v", data["is_operational"])
+	}
+	if data["is_raining"].(bool) != false {
+		t.Fatalf("serviceable store is_raining = %v, want false", data["is_raining"])
 	}
 	hours := data["operating_hours"].(map[string]interface{})
 	if hours["timezone"].(string) != models.OperatingHoursTimezone {
